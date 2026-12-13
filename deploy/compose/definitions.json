@@ -1,0 +1,31 @@
+{
+  "users": [
+    {"name": "admin", "password_hash": "rkBKSqub3OrxRaZ6x9wqBqSFJ5+XrcoM4P94pbhQngilxxBG", "hashing_algorithm": "rabbit_password_hashing_sha256", "tags": ["administrator"]},
+    {"name": "relay", "password_hash": "bBdy46nvDJmTFqfd700/j/Hdzq1o7YG20XLcKGLyrini3anh", "hashing_algorithm": "rabbit_password_hashing_sha256", "tags": []},
+    {"name": "worker", "password_hash": "3fc+IVy965kxEX0MNxE9vcTy6VkaoQmKZDLca2156dznIFrD", "hashing_algorithm": "rabbit_password_hashing_sha256", "tags": []}
+  ],
+  "vhosts": [{"name": "/"}],
+  "permissions": [
+    {"user": "admin", "vhost": "/", "configure": ".*", "write": ".*", "read": ".*"},
+    {"user": "relay", "vhost": "/", "configure": "^$", "write": "^webhooks$", "read": "^$"},
+    {"user": "worker", "vhost": "/", "configure": "^$", "write": "^webhooks(\\.dlx)?$", "read": "^webhooks\\.deliveries$"}
+  ],
+  "exchanges": [
+    {"name": "webhooks", "vhost": "/", "type": "direct", "durable": true, "auto_delete": false, "internal": false, "arguments": {}},
+    {"name": "webhooks.dlx", "vhost": "/", "type": "direct", "durable": true, "auto_delete": false, "internal": false, "arguments": {}}
+  ],
+  "queues": [
+    {"name": "webhooks.deliveries", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "quorum"}},
+    {"name": "webhooks.dead", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "quorum"}}
+  ],
+  "bindings": [
+    {"source": "webhooks", "vhost": "/", "destination": "webhooks.deliveries", "destination_type": "queue", "routing_key": "delivery", "arguments": {}},
+    {"source": "webhooks.dlx", "vhost": "/", "destination": "webhooks.dead", "destination_type": "queue", "routing_key": "delivery", "arguments": {}}
+  ],
+  "policies": [
+    {"vhost": "/", "name": "webhooks-deliveries", "pattern": "^webhooks\\.deliveries$", "apply-to": "quorum_queues", "priority": 10,
+     "definition": {"dead-letter-exchange": "webhooks.dlx", "dead-letter-strategy": "at-least-once", "overflow": "reject-publish", "max-length": 1000000, "delivery-limit": 20}},
+    {"vhost": "/", "name": "webhooks-dead", "pattern": "^webhooks\\.dead$", "apply-to": "quorum_queues", "priority": 10,
+     "definition": {"overflow": "reject-publish", "max-length": 1000000}}
+  ]
+}

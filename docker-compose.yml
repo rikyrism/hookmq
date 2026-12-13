@@ -1,0 +1,93 @@
+x-app: &app
+  restart: unless-stopped
+  depends_on:
+    rabbitmq: { condition: service_healthy }
+    postgres: { condition: service_healthy }
+  environment: &env
+    DATABASE_URL: postgres://hookmq:hookmq@postgres:5432/hookmq?sslmode=disable
+    ALLOW_INSECURE_ENDPOINTS: "true"
+    EGRESS_ALLOW_CIDRS: 172.16.0.0/12,10.0.0.0/8,192.168.0.0/16
+    RETRY_SCHEDULE: ${RETRY_SCHEDULE:-1s,2s,4s,8s}
+    DECLARE_TOPOLOGY: "false"
+
+services:
+  rabbitmq:
+    image: rabbitmq:4.4-management
+    hostname: rabbitmq
+    ports: ["5672:5672", "15672:15672", "15692:15692"]
+    volumes:
+      - ./deploy/compose/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./deploy/compose/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - rabbitmq:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      retries: 30
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: hookmq
+      POSTGRES_PASSWORD: hookmq
+      POSTGRES_DB: hookmq
+    ports: ["5432:5432"]
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "hookmq"]
+      interval: 2s
+      retries: 30
+
+  api:
+    <<: *app
+    build: { context: ., args: { CMD: api } }
+    ports: ["8080:8080"]
+    environment:
+      <<: *env
+      API_KEY: ${API_KEY:-dev-key}
+
+  relay:
+    <<: *app
+    build: { context: ., args: { CMD: relay } }
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+      api: { condition: service_started }
+    environment:
+      <<: *env
+      AMQP_URL: amqp://relay:relay@rabbitmq:5672/
+
+  worker:
+    <<: *app
+    build: { context: ., args: { CMD: worker } }
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+      api: { condition: service_started }
+    deploy: { replicas: 2 }
+    environment:
+      <<: *env
+      AMQP_URL: amqp://worker:worker@rabbitmq:5672/
+
+  sink:
+    build: { context: ., args: { CMD: sink } }
+    ports: ["8081:8081"]
+    environment:
+      SINK_FAIL_RATE: ${SINK_FAIL_RATE:-0.2}
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [observability]
+    ports: ["9091:9090"]
+    volumes: [./deploy/compose/prometheus.yml:/etc/prometheus/prometheus.yml:ro]
+
+  grafana:
+    image: grafana/grafana:12.2.0
+    profiles: [observability]
+    ports: ["3000:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+
+volumes:
+  rabbitmq:
+  postgres:
