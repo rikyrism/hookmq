@@ -83,7 +83,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { conn.Close() })
+	t.Cleanup(func() { _ = conn.Close() })
 	ch, _ := conn.Channel()
 	if err := broker.DeclareTopology(ch); err != nil {
 		t.Fatal(err)
@@ -101,7 +101,7 @@ func (e *env) run(t *testing.T, client *http.Client, afterSend func(job.Job) err
 	wg.Add(2)
 	go func() { defer wg.Done(); _ = rl.Run(ctx) }()
 	go func() { defer wg.Done(); _ = broker.NewConsumer(e.rabbit.AMQPURL, 10, true, log).Run(ctx, w.Handle) }()
-	t.Cleanup(func() { cancel(); wg.Wait(); pub.Close(); e.ch.QueuePurge(broker.DeadQueue, false) })
+	t.Cleanup(func() { cancel(); wg.Wait(); _ = pub.Close(); _, _ = e.ch.QueuePurge(broker.DeadQueue, false) })
 }
 
 func allowLocal() *http.Client {

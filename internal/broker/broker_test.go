@@ -25,7 +25,7 @@ func setup(t *testing.T) (*testenv.Rabbit, *amqp.Channel) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { conn.Close() })
+	t.Cleanup(func() { _ = conn.Close() })
 	ch, _ := conn.Channel()
 	if err := broker.DeclareTopology(ch); err != nil {
 		t.Fatal(err)
@@ -42,7 +42,7 @@ func consume(t *testing.T, r *testenv.Rabbit, ctx context.Context, h broker.Hand
 func TestPublishConsumeRoundTrip(t *testing.T) {
 	r, _ := setup(t)
 	p := broker.NewPublisher(r.AMQPURL, true, log)
-	defer p.Close()
+	defer func() { _ = p.Close() }()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	got := make(chan broker.Delivery, 1)
@@ -64,7 +64,7 @@ func TestPublishConsumeRoundTrip(t *testing.T) {
 func TestPublishDelayed(t *testing.T) {
 	r, _ := setup(t)
 	p := broker.NewPublisher(r.AMQPURL, true, log)
-	defer p.Close()
+	defer func() { _ = p.Close() }()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var at atomic.Int64
@@ -85,7 +85,7 @@ func TestPublishUnroutable(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := broker.NewPublisher(r.AMQPURL, false, log)
-	defer p.Close()
+	defer func() { _ = p.Close() }()
 	err := p.Publish(context.Background(), job.Job{DeliveryID: "dlv_1", Attempt: 1}, broker.PublishOptions{})
 	if !errors.Is(err, broker.ErrNotConfirmed) {
 		t.Fatalf("expected ErrNotConfirmed, got %v", err)
@@ -95,7 +95,7 @@ func TestPublishUnroutable(t *testing.T) {
 func TestReconnect(t *testing.T) {
 	r, _ := setup(t)
 	p := broker.NewPublisher(r.AMQPURL, true, log)
-	defer p.Close()
+	defer func() { _ = p.Close() }()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var n atomic.Int32
@@ -113,7 +113,7 @@ func TestReconnect(t *testing.T) {
 func TestRejectDeadLetters(t *testing.T) {
 	r, ch := setup(t)
 	p := broker.NewPublisher(r.AMQPURL, true, log)
-	defer p.Close()
+	defer func() { _ = p.Close() }()
 	ctx, cancel := context.WithCancel(context.Background())
 	consume(t, r, ctx, func(_ context.Context, d broker.Delivery) error { return d.Reject() })
 	_ = p.Publish(ctx, job.Job{DeliveryID: "dlv_1", Attempt: 1}, broker.PublishOptions{})
@@ -127,7 +127,7 @@ func TestRejectDeadLetters(t *testing.T) {
 func TestRequeueHitsDeliveryLimit(t *testing.T) {
 	r, ch := setup(t)
 	p := broker.NewPublisher(r.AMQPURL, true, log)
-	defer p.Close()
+	defer func() { _ = p.Close() }()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var n atomic.Int32

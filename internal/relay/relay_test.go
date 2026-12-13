@@ -26,7 +26,7 @@ func queued(t *testing.T, url string) int {
 	if err != nil {
 		return -1
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	ch, _ := conn.Channel()
 	q, err := ch.QueueDeclarePassive(broker.Queue, true, false, false, false, amqp.Table{"x-queue-type": "quorum"})
 	if err != nil {
@@ -57,7 +57,7 @@ func TestRelay(t *testing.T) {
 			pub := broker.NewPublisher(r.AMQPURL, true, log)
 			go func() {
 				defer wg.Done()
-				defer pub.Close()
+				defer func() { _ = pub.Close() }()
 				_ = (&relay.Relay{Store: s, Publisher: pub, Batch: 20, Interval: 50 * time.Millisecond, Log: log}).Run(ctx)
 			}()
 		}
@@ -86,7 +86,7 @@ func TestRelay(t *testing.T) {
 		seed(t, s, "b", 10)
 		time.Sleep(3 * time.Second)
 		if n, _, _ := s.OutboxStats(context.Background()); n != 10 {
-			exec.Command("docker", "unpause", id).Run()
+			_ = exec.Command("docker", "unpause", id).Run()
 			t.Fatalf("pending during outage %d", n)
 		}
 		if out, err := exec.Command("docker", "unpause", id).CombinedOutput(); err != nil {

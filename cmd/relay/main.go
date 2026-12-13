@@ -25,7 +25,7 @@ func main() {
 	}
 	defer closeDB()
 	pub := broker.NewPublisher(cfg.AMQPURL, cfg.DeclareTopology, log)
-	defer pub.Close()
+	defer func() { _ = pub.Close() }()
 
 	go metrics.Serve(ctx, cfg.MetricsAddr, log)
 	log.Info("relay started")

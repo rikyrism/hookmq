@@ -153,7 +153,7 @@ func (w *Worker) send(ctx context.Context, ep store.Endpoint, msg store.Message)
 	if err != nil {
 		return 0, 0, dur, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 4<<10))
 	return res.StatusCode, ParseRetryAfter(res.Header.Get("Retry-After"), time.Now()), dur, nil
 }

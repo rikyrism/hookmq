@@ -87,7 +87,7 @@ func Migrate(dsn string) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	goose.SetBaseFS(migrations.FS)
 	goose.SetLogger(goose.NopLogger())
 	if err := goose.SetDialect("postgres"); err != nil {
@@ -155,7 +155,7 @@ func (s *Store) createEvent(ctx context.Context, eventType string, payload []byt
 	if err != nil {
 		return Message{}, nil, false, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	m := Message{ID: NewID("msg"), EventType: eventType, Payload: payload, IdempotencyKey: idemKey}
 	if err := tx.QueryRow(ctx,
@@ -285,7 +285,7 @@ func (s *Store) ReplayDelivery(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var status string
 	err = tx.QueryRow(ctx, `SELECT status FROM deliveries WHERE id = $1 FOR UPDATE`, id).Scan(&status)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -311,7 +311,7 @@ func (s *Store) ClaimOutbox(ctx context.Context, limit int, fn func([]OutboxRow)
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	rows, err := tx.Query(ctx,
 		`SELECT id, delivery_id, attempt FROM outbox WHERE published_at IS NULL ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED`, limit)
 	if err != nil {

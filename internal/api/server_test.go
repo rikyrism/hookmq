@@ -43,7 +43,7 @@ func (c *client) do(method, path, body string, hdr map[string]string) (int, stri
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	b, _ := io.ReadAll(res.Body)
 	return res.StatusCode, string(b)
 }

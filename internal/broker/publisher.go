@@ -127,16 +127,16 @@ func (p *Publisher) channel() (*amqp.Channel, error) {
 	}
 	ch, err := conn.Channel()
 	if err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, err
 	}
 	if err := ch.Confirm(false); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, err
 	}
 	if p.declare {
 		if err := DeclareTopology(ch); err != nil {
-			conn.Close()
+			_ = conn.Close()
 			return nil, err
 		}
 	}

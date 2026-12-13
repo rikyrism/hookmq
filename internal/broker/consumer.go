@@ -62,7 +62,7 @@ func (c *Consumer) session(ctx context.Context, handle Handler) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	ch, err := conn.Channel()
 	if err != nil {
 		return err

@@ -94,7 +94,7 @@ func TestDelayedDelivery_SurvivesRestart(t *testing.T) {
 	r := testenv.StartRabbit(t)
 	conn, ch := setup(t, r)
 	publish(t, ch, time.Now().Add(5*time.Second))
-	conn.Close()
+	_ = conn.Close()
 	ctx := context.Background()
 	timeout := 30 * time.Second
 	if err := r.Container.Stop(ctx, &timeout); err != nil {
