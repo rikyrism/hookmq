@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go vet -tags integration ./...
+      - run: go test -race ./...
+      - run: go test -tags integration -count=1 -timeout 20m ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest
+
+  images:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        cmd: [api, relay, worker, sink]
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build --build-arg CMD=${{ matrix.cmd }} -t hookmq/${{ matrix.cmd }}:ci .
+
+  manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          kubectl kustomize deploy/k8s/base > /dev/null
+          kubectl kustomize deploy/k8s/overlays/kind > /dev/null
+          kubectl kustomize deploy/k8s/monitoring > /dev/null
