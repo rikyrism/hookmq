@@ -1,0 +1,24 @@
+prometheus:
+  prometheusSpec:
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    retention: 2d
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+alertmanager:
+  enabled: false
+grafana:
+  adminPassword: admin
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: rabbitmq
+          folder: RabbitMQ
+          type: file
+          options: { path: /var/lib/grafana/dashboards/rabbitmq }
+  dashboards:
+    rabbitmq:
+      rabbitmq-overview: { gnetId: 10991, revision: 15, datasource: Prometheus }
+      rabbitmq-quorum-queues-raft: { gnetId: 11340, revision: 5, datasource: Prometheus }

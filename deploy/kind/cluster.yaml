@@ -1,0 +1,11 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: hookmq
+nodes:
+  - role: control-plane
+  - role: worker
+    labels: { topology.kubernetes.io/zone: az1 }
+  - role: worker
+    labels: { topology.kubernetes.io/zone: az2 }
+  - role: worker
+    labels: { topology.kubernetes.io/zone: az3 }

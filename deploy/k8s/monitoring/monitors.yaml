@@ -1,0 +1,27 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: hookmq-rabbitmq
+spec:
+  selector:
+    matchLabels: { app.kubernetes.io/component: rabbitmq }
+  endpoints:
+    - port: prometheus
+      interval: 15s
+    - port: prometheus
+      interval: 15s
+      path: /metrics/detailed
+      params:
+        family: [queue_coarse_metrics]
+        vhost: [/]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: hookmq-apps
+spec:
+  selector:
+    matchLabels: { app.kubernetes.io/part-of: hookmq }
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 15s

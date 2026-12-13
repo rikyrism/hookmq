@@ -1,0 +1,37 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: hookmq
+spec:
+  groups:
+    - name: hookmq
+      rules:
+        - alert: WebhookOutboxLagHigh
+          expr: max(webhook_outbox_lag_seconds) > 60
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: Outbox rows are not being published
+            runbook: https://github.com/rikyrism/hookmq/blob/main/docs/runbook.md#webhookoutboxlaghigh
+        - alert: WebhookDeadLetterGrowing
+          expr: max(rabbitmq_detailed_queue_messages_ready{queue="webhooks.dead"}) - max(rabbitmq_detailed_queue_messages_ready{queue="webhooks.dead"} offset 15m) > 0
+          labels: { severity: warning }
+          annotations:
+            summary: Deliveries are exhausting retries and landing in webhooks.dead
+            runbook: https://github.com/rikyrism/hookmq/blob/main/docs/runbook.md#webhookdeadlettergrowing
+        - alert: WebhookDeliveryFailureRatioHigh
+          expr: |
+            sum(rate(webhook_delivery_attempts_total{result=~"retry|failed"}[10m]))
+              / sum(rate(webhook_delivery_attempts_total[10m])) > 0.5
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: More than half of delivery attempts are failing
+            runbook: https://github.com/rikyrism/hookmq/blob/main/docs/runbook.md#webhookdeliveryfailureratiohigh
+        - alert: WebhookPublishConfirmFailures
+          expr: sum(increase(webhook_publish_confirm_failures_total[5m])) > 0
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: Broker is not confirming publishes
+            runbook: https://github.com/rikyrism/hookmq/blob/main/docs/runbook.md#webhookpublishconfirmfailures

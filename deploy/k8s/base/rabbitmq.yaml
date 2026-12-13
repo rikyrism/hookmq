@@ -1,0 +1,40 @@
+apiVersion: rabbitmq.com/v1beta1
+kind: RabbitmqCluster
+metadata:
+  name: hookmq-rabbitmq
+spec:
+  replicas: 3
+  image: rabbitmq:4.4-management
+  resources:
+    requests: { cpu: 500m, memory: 2Gi }
+    limits: { cpu: "1", memory: 2Gi }
+  persistence:
+    storage: 20Gi
+  rabbitmq:
+    additionalConfig: |
+      disk_free_limit.absolute = 2GB
+      consumer_timeout = 1800000
+      prometheus.return_per_object_metrics = false
+  override:
+    statefulSet:
+      spec:
+        template:
+          spec:
+            containers: []
+            topologySpreadConstraints:
+              - maxSkew: 1
+                topologyKey: topology.kubernetes.io/zone
+                whenUnsatisfiable: DoNotSchedule
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: hookmq-rabbitmq
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: hookmq-rabbitmq
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hookmq-rabbitmq

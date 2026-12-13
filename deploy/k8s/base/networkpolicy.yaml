@@ -1,0 +1,52 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hookmq-rabbitmq
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: hookmq-rabbitmq }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/part-of: hookmq }
+      ports:
+        - { port: 5672 }
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: rabbitmq-system }
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: keda }
+      ports:
+        - { port: 15672 }
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+      ports:
+        - { port: 15692 }
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: hookmq-rabbitmq }
+      ports:
+        - { port: 4369 }
+        - { port: 25672 }
+        - { port: 35672, endPort: 35682 }
+        - { port: 5672 }
+        - { port: 15672 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hookmq-pg
+spec:
+  podSelector:
+    matchLabels: { cnpg.io/cluster: hookmq-pg }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/part-of: hookmq }
+        - podSelector:
+            matchLabels: { cnpg.io/cluster: hookmq-pg }
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: cnpg-system }

@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hookmq-sink
+  labels: { app.kubernetes.io/name: hookmq-sink }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: hookmq-sink }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: hookmq-sink }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 65532 }
+      containers:
+        - name: sink
+          image: hookmq/sink
+          ports: [{ name: http, containerPort: 8081 }]
+          env:
+            - { name: SINK_FAIL_RATE, value: "0.2" }
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hookmq-sink
+spec:
+  selector: { app.kubernetes.io/name: hookmq-sink }
+  ports: [{ name: http, port: 8081, targetPort: http }]

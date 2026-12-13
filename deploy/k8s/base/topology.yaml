@@ -1,0 +1,133 @@
+apiVersion: rabbitmq.com/v1beta1
+kind: Exchange
+metadata: { name: webhooks }
+spec:
+  name: webhooks
+  type: direct
+  durable: true
+  rabbitmqClusterReference: { name: hookmq-rabbitmq }
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Exchange
+metadata: { name: webhooks-dlx }
+spec:
+  name: webhooks.dlx
+  type: direct
+  durable: true
+  rabbitmqClusterReference: { name: hookmq-rabbitmq }
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Queue
+metadata: { name: webhooks-deliveries }
+spec:
+  name: webhooks.deliveries
+  type: quorum
+  durable: true
+  rabbitmqClusterReference: { name: hookmq-rabbitmq }
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Queue
+metadata: { name: webhooks-dead }
+spec:
+  name: webhooks.dead
+  type: quorum
+  durable: true
+  rabbitmqClusterReference: { name: hookmq-rabbitmq }
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Binding
+metadata: { name: webhooks-deliveries }
+spec:
+  source: webhooks
+  destination: webhooks.deliveries
+  destinationType: queue
+  routingKey: delivery
+  rabbitmqClusterReference: { name: hookmq-rabbitmq }
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Binding
+metadata: { name: webhooks-dead }
+spec:
+  source: webhooks.dlx
+  destination: webhooks.dead
+  destinationType: queue
+  routingKey: delivery
+  rabbitmqClusterReference: { name: hookmq-rabbitmq }
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Policy
+metadata: { name: webhooks-deliveries }
+spec:
+  name: webhooks-deliveries
+  pattern: '^webhooks\.deliveries$'
+  applyTo: quorum_queues
+  priority: 10
+  definition:
+    dead-letter-exchange: webhooks.dlx
+    dead-letter-strategy: at-least-once
+    overflow: reject-publish
+    max-length: 1000000
+    delivery-limit: 20
+  rabbitmqClusterReference: { name: hookmq-rabbitmq }
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Policy
+metadata: { name: webhooks-dead }
+spec:
+  name: webhooks-dead
+  pattern: '^webhooks\.dead$'
+  applyTo: quorum_queues
+  priority: 10
+  definition:
+    overflow: reject-publish
+    max-length: 1000000
+  rabbitmqClusterReference: { name: hookmq-rabbitmq }
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: User
+metadata: { name: relay }
+spec:
+  importCredentialsSecret: { name: hookmq-relay-amqp }
+  rabbitmqClusterReference: { name: hookmq-rabbitmq }
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: User
+metadata: { name: worker }
+spec:
+  importCredentialsSecret: { name: hookmq-worker-amqp }
+  rabbitmqClusterReference: { name: hookmq-rabbitmq }
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: User
+metadata: { name: keda }
+spec:
+  tags: [monitoring]
+  importCredentialsSecret: { name: hookmq-keda-amqp }
+  rabbitmqClusterReference: { name: hookmq-rabbitmq }
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Permission
+metadata: { name: relay }
+spec:
+  vhost: /
+  userReference: { name: relay }
+  permissions: { configure: '^$', write: '^webhooks$', read: '^$' }
+  rabbitmqClusterReference: { name: hookmq-rabbitmq }
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Permission
+metadata: { name: worker }
+spec:
+  vhost: /
+  userReference: { name: worker }
+  permissions: { configure: '^$', write: '^webhooks(\.dlx)?$', read: '^webhooks\.deliveries$' }
+  rabbitmqClusterReference: { name: hookmq-rabbitmq }
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Permission
+metadata: { name: keda }
+spec:
+  vhost: /
+  userReference: { name: keda }
+  permissions: { configure: '^$', write: '^$', read: '^$' }
+  rabbitmqClusterReference: { name: hookmq-rabbitmq }

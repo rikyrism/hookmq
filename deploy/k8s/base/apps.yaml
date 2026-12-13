@@ -1,0 +1,190 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hookmq-api
+  labels: &labels
+    app.kubernetes.io/name: hookmq-api
+    app.kubernetes.io/part-of: hookmq
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app.kubernetes.io/name: hookmq-api }
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: hookmq-api }
+      containers:
+        - name: api
+          image: hookmq/api
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: metrics, containerPort: 9090 }
+          envFrom:
+            - configMapRef: { name: hookmq-config }
+          env:
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: hookmq-pg-app, key: uri } }
+            - name: API_KEY
+              valueFrom: { secretKeyRef: { name: hookmq-api, key: api-key } }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hookmq-relay
+  labels: &labels
+    app.kubernetes.io/name: hookmq-relay
+    app.kubernetes.io/part-of: hookmq
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app.kubernetes.io/name: hookmq-relay }
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: hookmq-relay }
+      containers:
+        - name: relay
+          image: hookmq/relay
+          ports:
+            - { name: metrics, containerPort: 9090 }
+          envFrom:
+            - configMapRef: { name: hookmq-config }
+          env:
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: hookmq-pg-app, key: uri } }
+            - name: AMQP_URL
+              valueFrom: { secretKeyRef: { name: hookmq-relay-amqp, key: url } }
+          readinessProbe:
+            httpGet: { path: /healthz, port: metrics }
+          livenessProbe:
+            httpGet: { path: /healthz, port: metrics }
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hookmq-worker
+  labels: &labels
+    app.kubernetes.io/name: hookmq-worker
+    app.kubernetes.io/part-of: hookmq
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app.kubernetes.io/name: hookmq-worker }
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: hookmq-worker }
+      containers:
+        - name: worker
+          image: hookmq/worker
+          ports:
+            - { name: metrics, containerPort: 9090 }
+          envFrom:
+            - configMapRef: { name: hookmq-config }
+          env:
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: hookmq-pg-app, key: uri } }
+            - name: AMQP_URL
+              valueFrom: { secretKeyRef: { name: hookmq-worker-amqp, key: url } }
+          readinessProbe:
+            httpGet: { path: /healthz, port: metrics }
+          livenessProbe:
+            httpGet: { path: /healthz, port: metrics }
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hookmq-config
+data:
+  DECLARE_TOPOLOGY: "false"
+  RETRY_SCHEDULE: 5s,5m,30m,2h,5h,10h,10h,10h
+  WORKER_PREFETCH: "20"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hookmq-api
+  labels: { app.kubernetes.io/name: hookmq-api, app.kubernetes.io/part-of: hookmq }
+spec:
+  selector: { app.kubernetes.io/name: hookmq-api }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: hookmq-api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: hookmq-api }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: hookmq-relay
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: hookmq-relay }

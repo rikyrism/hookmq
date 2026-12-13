@@ -1,0 +1,48 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: hookmq
+resources:
+  - ../../base
+  - sink.yaml
+images:
+  - { name: hookmq/api, newTag: dev }
+  - { name: hookmq/relay, newTag: dev }
+  - { name: hookmq/worker, newTag: dev }
+  - { name: hookmq/sink, newTag: dev }
+generatorOptions:
+  disableNameSuffixHash: true
+secretGenerator:
+  - name: hookmq-api
+    literals: [api-key=dev-key]
+  - name: hookmq-relay-amqp
+    options:
+      labels: { rabbitmq.com/topology-operator: "true" }
+    literals: [username=relay, password=relay-dev, url=amqp://relay:relay-dev@hookmq-rabbitmq.hookmq.svc:5672/]
+  - name: hookmq-worker-amqp
+    options:
+      labels: { rabbitmq.com/topology-operator: "true" }
+    literals: [username=worker, password=worker-dev, url=amqp://worker:worker-dev@hookmq-rabbitmq.hookmq.svc:5672/]
+  - name: hookmq-keda-amqp
+    options:
+      labels: { rabbitmq.com/topology-operator: "true" }
+    literals: [username=keda, password=keda-dev, url=http://keda:keda-dev@hookmq-rabbitmq.hookmq.svc:15672/]
+patches:
+  - target: { kind: ConfigMap, name: hookmq-config }
+    patch: |
+      - { op: replace, path: /data/RETRY_SCHEDULE, value: "1s,2s,4s,8s" }
+      - { op: add, path: /data/ALLOW_INSECURE_ENDPOINTS, value: "true" }
+      - { op: add, path: /data/EGRESS_ALLOW_CIDRS, value: "10.96.0.0/12,10.244.0.0/16" }
+  - target: { kind: RabbitmqCluster, name: hookmq-rabbitmq }
+    patch: |
+      - { op: replace, path: /spec/resources, value: { requests: { cpu: 200m, memory: 512Mi }, limits: { memory: 512Mi } } }
+      - { op: replace, path: /spec/persistence/storage, value: 2Gi }
+      - op: replace
+        path: /spec/rabbitmq/additionalConfig
+        value: |
+          disk_free_limit.absolute = 200MB
+          consumer_timeout = 1800000
+          prometheus.return_per_object_metrics = false
+  - target: { kind: Cluster, name: hookmq-pg }
+    patch: |
+      - { op: replace, path: /spec/instances, value: 1 }
+      - { op: replace, path: /spec/storage/size, value: 1Gi }
